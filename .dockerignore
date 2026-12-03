@@ -1,0 +1,15 @@
+# Container builds use the repository root as context. Deny everything by default:
+# solutions, homework, submissions and grading must never end up in an image.
+*
+
+# Allow-list: Lecture 9 notebook, its data, and the build scripts
+!lectures/09_model_calibration.jl
+!lectures/data/06623800_lump_forcing_leap.txt
+!lectures/data/06623800_streamflow_qc.txt
+!lectures/data/global.template
+!lectures/data/LDAS_veg_lib
+!lectures/data/soil.txt
+!lectures/data/vic.bands.txt
+!lectures/data/vic.veg.txt
+!docker/vic/warmup.jl
+!docker/vic/entrypoint.sh

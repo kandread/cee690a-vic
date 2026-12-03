@@ -1,0 +1,86 @@
+# CEE690A Lecture 9 (VIC calibration): Julia + Pluto + VIC 4.2 + lecture data.
+#
+# Build from the REPOSITORY ROOT (the root .dockerignore allow-lists what may enter the image):
+#   podman build -f docker/vic/Containerfile -t cee690a-vic .
+# Multi-arch (amd64 + arm64 for Apple Silicon): see docker/vic/build.sh.
+#
+# Run (students): see docker/vic/README.md. The server listens on port 1234.
+
+ARG JULIA_IMAGE=docker.io/library/julia:1.12.7-bookworm
+
+# ---------------------------------------------------------------------------
+# Stage 1: compile VIC 4.2 (kandread fork, same revision as flake.nix)
+# ---------------------------------------------------------------------------
+FROM ${JULIA_IMAGE} AS vic-build
+ARG VIC_REV=79c22bd909958ad78a93122c240d93d99f24a307
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends gcc libc6-dev make git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/kandread/VIC.git /src/VIC \
+ && cd /src/VIC \
+ && git checkout "${VIC_REV}" \
+ && cd src \
+ && make \
+ && install -m 0755 vicNl /usr/local/bin/vicNl
+
+# ---------------------------------------------------------------------------
+# Stage 2: runtime
+# ---------------------------------------------------------------------------
+FROM ${JULIA_IMAGE}
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=vic-build /usr/local/bin/vicNl /usr/local/bin/vicNl
+
+RUN useradd --create-home --uid 1000 student \
+ && mkdir -p /work /opt/cee690 \
+ && chown student:student /work /opt/cee690
+
+# Compile for a generic CPU so the precompiled package caches are valid on every
+# student machine (otherwise Julia silently recompiles everything on first start).
+ENV HOME=/home/student \
+    JULIA_DEPOT_PATH=/home/student/.julia \
+    JULIA_CPU_TARGET=generic \
+    JULIA_NUM_THREADS=auto \
+    NOTEBOOK=09_model_calibration.jl
+
+USER student
+WORKDIR /home/student
+
+# Pluto pinned to the version that last saved the lecture notebook
+RUN julia -e 'import Pkg; Pkg.add(name="Pluto", version="1.0.4"); Pkg.precompile()'
+
+# Lecture notebook + VIC inputs + CAMELS files: the pristine copy the entrypoint
+# hands to each student. Nothing else from the repository can get in (.dockerignore).
+COPY --chown=student:student --chmod=0644 lectures/09_model_calibration.jl /opt/cee690/
+COPY --chown=student:student --chmod=0644 \
+     lectures/data/06623800_lump_forcing_leap.txt \
+     lectures/data/06623800_streamflow_qc.txt \
+     lectures/data/global.template \
+     lectures/data/LDAS_veg_lib \
+     lectures/data/soil.txt \
+     lectures/data/vic.bands.txt \
+     lectures/data/vic.veg.txt \
+     /opt/cee690/data/
+
+# Warm-up: run the notebook once headlessly in a scratch copy. This installs and
+# precompiles the notebook's own embedded environment (so students download nothing),
+# and doubles as a build-time smoke test of VIC + data paths.
+COPY --chown=student:student docker/vic/warmup.jl /opt/cee690-tools/warmup.jl
+RUN cp -r /opt/cee690 /tmp/warm \
+ && julia /opt/cee690-tools/warmup.jl /tmp/warm/09_model_calibration.jl \
+ && rm -rf /tmp/warm
+
+# Lets the container run under another UID (Linux: --user, podman --userns=keep-id)
+USER root
+RUN chmod -R a+rwX /home/student
+COPY --chmod=0755 docker/vic/entrypoint.sh /usr/local/bin/cee690-entrypoint
+USER student
+
+EXPOSE 1234
+VOLUME ["/work"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=5 \
+    CMD curl -sf http://localhost:1234/ > /dev/null || exit 1
+ENTRYPOINT ["/usr/local/bin/cee690-entrypoint"]

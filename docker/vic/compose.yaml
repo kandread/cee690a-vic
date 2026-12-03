@@ -1,0 +1,10 @@
+# CEE690A Lecture 9: run with   docker compose up   (or podman compose up)
+# then open http://localhost:1234 . Your notebook is saved in ./cee690-work
+services:
+  vic:
+    image: ghcr.io/kandread/cee690a-vic:fa26
+    # 127.0.0.1 keeps the notebook server private to this computer. Do not remove it.
+    ports:
+      - "127.0.0.1:1234:1234"
+    volumes:
+      - ./cee690-work:/work
