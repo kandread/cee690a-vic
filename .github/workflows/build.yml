@@ -19,6 +19,7 @@ env:
 jobs:
   build:
     strategy:
+      fail-fast: false        # one architecture failing must not cancel the other
       matrix:
         include:
           - runner: ubuntu-24.04

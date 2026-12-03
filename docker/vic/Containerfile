@@ -54,8 +54,8 @@ RUN julia -e 'import Pkg; Pkg.add(name="Pluto", version="1.0.4"); Pkg.precompile
 
 # Lecture notebook + VIC inputs + CAMELS files: the pristine copy the entrypoint
 # hands to each student. Nothing else from the repository can get in (.dockerignore).
-COPY --chown=student:student --chmod=0644 lectures/09_model_calibration.jl /opt/cee690/
-COPY --chown=student:student --chmod=0644 \
+COPY --chown=student:student lectures/09_model_calibration.jl /opt/cee690/
+COPY --chown=student:student \
      lectures/data/06623800_lump_forcing_leap.txt \
      lectures/data/06623800_streamflow_qc.txt \
      lectures/data/global.template \
@@ -64,6 +64,9 @@ COPY --chown=student:student --chmod=0644 \
      lectures/data/vic.bands.txt \
      lectures/data/vic.veg.txt \
      /opt/cee690/data/
+# Explicit permissions (not COPY --chmod: Docker's builder applies that mode to the
+# data/ directory too, leaving it untraversable). a+rX gives directories +x, files +r.
+RUN chmod -R a+rX /opt/cee690
 
 # Warm-up: run the notebook once headlessly in a scratch copy. This installs and
 # precompiles the notebook's own embedded environment (so students download nothing),
